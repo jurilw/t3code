@@ -1,4 +1,4 @@
-From d1994faefe666fe745e2c700bdeb148d2f6889d7 Mon Sep 17 00:00:00 2001
+From e03e224b6be3c26f27a780d9952d3cb209d39e72 Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Sun, 25 Oct 2026 13:35:42 +0000
 Subject: [PATCH 2/3] feat(composer): local dictation through the desktop app
@@ -597,10 +597,10 @@ index 0000000000..44871591d6
 +  return parseWhisperResponse(null, result.stdout);
 +}
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 6a1b1c62e7..7788a9180b 100644
+index 60b72deb29..022e34e9fd 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-@@ -70,6 +70,7 @@ import {
+@@ -73,6 +73,7 @@ import {
    setSnapShotShortcutSuppressed,
  } from "./methods/snapShot.ts";
  import * as PreviewIpc from "./methods/preview.ts";
@@ -608,7 +608,7 @@ index 6a1b1c62e7..7788a9180b 100644
  import * as AppActivationIpc from "./methods/appActivation.ts";
  import * as WebLinksIpc from "./methods/webLinks.ts";
  import {
-@@ -157,6 +158,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+@@ -163,6 +164,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
    yield* ipc.handle(revealWindow);
    yield* ipc.handle(syncHtmlFullscreen);
    yield* ipc.handle(probeRemoteEditors);
@@ -618,10 +618,10 @@ index 6a1b1c62e7..7788a9180b 100644
    yield* ipc.handle(setUpdateChannel);
    yield* ipc.handle(downloadUpdate);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index aebbc1c24f..1dcd82084b 100644
+index 9e5c7296a3..187eb36ef8 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
-@@ -8,6 +8,8 @@ export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
+@@ -9,6 +9,8 @@ export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
  export const READ_MEDIA_CHANNEL = "desktop:read-media";
  export const OPEN_SYSTEM_SETTINGS_CHANNEL = "desktop:open-system-settings";
  export const PROBE_REMOTE_EDITORS_CHANNEL = "desktop:probe-remote-editors";
@@ -702,10 +702,10 @@ index 0000000000..8c9bd57005
 +  }),
 +});
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index 2dbc4eeda3..8dbfdb5671 100644
+index ba9c17aae2..361a6a0d20 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -228,6 +228,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -262,6 +262,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    openSystemSettings: (pane: string) =>
      ipcRenderer.invoke(IpcChannels.OPEN_SYSTEM_SETTINGS_CHANNEL, pane),
    probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),
@@ -717,19 +717,19 @@ index 2dbc4eeda3..8dbfdb5671 100644
    onMenuAction: (listener) => {
      const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index bba765d0e8..49f407a76f 100644
+index 72a22f9674..97db313a99 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -208,6 +208,8 @@ import {
+@@ -214,6 +214,8 @@ import {
  } from "./ComposerAttachmentStrip";
- import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
+ import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
  import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 +import { DictationButton } from "./DictationButton";
 +import { useIsDictating } from "./dictationSession";
  import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
  import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
  import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-@@ -995,12 +997,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1016,12 +1018,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
    const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
    const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
@@ -746,7 +746,7 @@ index bba765d0e8..49f407a76f 100644
      !hasMultilinePrompt &&
      pendingUserInputs.length === 0;
  
-@@ -2523,6 +2529,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -2612,6 +2618,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
      );
    };
    const insertComposerTextStable = useStableCallback(insertComposerText);
@@ -758,7 +758,7 @@ index bba765d0e8..49f407a76f 100644
  
    const insertAttachmentReferences = (
      references: ReadonlyArray<ComposerContextReference>,
-@@ -3577,6 +3588,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -3747,6 +3758,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
@@ -769,8 +769,8 @@ index bba765d0e8..49f407a76f 100644
 +                    onTranscript={insertDictatedText}
 +                  />
                    <ComposerFooterPrimaryActions
-                     compact={isComposerPrimaryActionsCompact}
-                     canOperateThread={canOperateThread}
+                     // Stop state belongs to one thread; the composer stays mounted across threads.
+                     key={`${environmentId}:${activeThreadId ?? "new"}`}
 diff --git a/apps/web/src/components/chat/DictationButton.tsx b/apps/web/src/components/chat/DictationButton.tsx
 new file mode 100644
 index 0000000000..5dfd63e08c
@@ -1795,10 +1795,10 @@ index 0000000000..3449f18f6e
 +  return useDictationSession().phase !== "idle";
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index 39f96754a6..96d622f0f0 100644
+index 25339cb321..788257a890 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
-@@ -1032,6 +1032,17 @@ export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
+@@ -1056,6 +1056,17 @@ export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
  export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
  export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
  
@@ -1816,7 +1816,7 @@ index 39f96754a6..96d622f0f0 100644
  export interface DesktopBridge {
    getAppBranding: () => DesktopAppBranding | null;
    getRelayTelemetryEnabled: () => boolean;
-@@ -1125,6 +1136,17 @@ export interface DesktopBridge {
+@@ -1157,6 +1168,17 @@ export interface DesktopBridge {
    openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
    checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
    probeRemoteEditors: () => Promise<readonly EditorId[]>;
