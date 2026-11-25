@@ -1,4 +1,4 @@
-From c3d525dde3d5278ef2d209144e936d3dc0e9d6fb Mon Sep 17 00:00:00 2001
+From 93ff25d3b8e3c06ef618f74bc562e284070d86bd Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Sun, 25 Oct 2026 13:41:17 +0000
 Subject: [PATCH 3/3] fix(persistence): import V1 threads created after the V2
