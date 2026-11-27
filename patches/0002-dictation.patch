@@ -1,4 +1,4 @@
-From eef67656c8efa66d162f81def6bb591d3f196703 Mon Sep 17 00:00:00 2001
+From ac6e9c4697580a4dc04450199f9b9d51bfb69c9a Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Wed, 25 Nov 2026 12:48:13 +0000
 Subject: [PATCH 2/3] feat(composer): local dictation through the desktop app
@@ -717,10 +717,10 @@ index ab472baabe..2946a2dbdf 100644
    onMenuAction: (listener) => {
      const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index ea8859f3c7..143695148d 100644
+index fe56792afa..9ae9ea3fef 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -226,6 +226,8 @@ import {
+@@ -227,6 +227,8 @@ import {
  } from "./ComposerAttachmentStrip";
  import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
  import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
@@ -729,7 +729,7 @@ index ea8859f3c7..143695148d 100644
  import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
  import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
  import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-@@ -1116,12 +1118,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1130,12 +1132,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
    const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
    const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
@@ -746,7 +746,7 @@ index ea8859f3c7..143695148d 100644
      !hasMultilinePrompt &&
      pendingUserInputs.length === 0;
  
-@@ -2872,6 +2878,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -2888,6 +2894,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
      );
    };
    const insertComposerTextStable = useStableCallback(insertComposerText);
@@ -758,7 +758,7 @@ index ea8859f3c7..143695148d 100644
  
    const insertAttachmentReferences = (
      references: ReadonlyArray<ComposerContextReference>,
-@@ -4079,6 +4090,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4095,6 +4106,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
