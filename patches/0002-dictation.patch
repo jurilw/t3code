@@ -1,4 +1,4 @@
-From ac6e9c4697580a4dc04450199f9b9d51bfb69c9a Mon Sep 17 00:00:00 2001
+From f8eefec1cac0c7e5cffd396f30a9e4ac9a14051a Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Wed, 25 Nov 2026 12:48:13 +0000
 Subject: [PATCH 2/3] feat(composer): local dictation through the desktop app
@@ -37,7 +37,7 @@ whisperTranscription.test.ts (desktop).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../dictation/whisperTranscription.test.ts    | 182 +++++++++
- .../src/dictation/whisperTranscription.ts     | 343 ++++++++++++++++
+ .../src/dictation/whisperTranscription.ts     | 326 +++++++++++++++
  apps/desktop/src/ipc/DesktopIpcHandlers.ts    |   3 +
  apps/desktop/src/ipc/channels.ts              |   2 +
  apps/desktop/src/ipc/methods/dictation.ts     |  65 +++
@@ -47,9 +47,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../chat/dictationAvailability.test.ts        | 126 ++++++
  .../components/chat/dictationAvailability.ts  | 126 ++++++
  .../components/chat/dictationSession.test.ts  | 237 +++++++++++
- .../src/components/chat/dictationSession.ts   | 374 ++++++++++++++++++
- packages/contracts/src/ipc.ts                 |  22 ++
- 13 files changed, 1631 insertions(+)
+ .../src/components/chat/dictationSession.ts   | 375 ++++++++++++++++++
+ packages/contracts/src/ipc.ts                 |  22 +
+ 13 files changed, 1615 insertions(+)
  create mode 100644 apps/desktop/src/dictation/whisperTranscription.test.ts
  create mode 100644 apps/desktop/src/dictation/whisperTranscription.ts
  create mode 100644 apps/desktop/src/ipc/methods/dictation.ts
@@ -61,7 +61,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 diff --git a/apps/desktop/src/dictation/whisperTranscription.test.ts b/apps/desktop/src/dictation/whisperTranscription.test.ts
 new file mode 100644
-index 0000000000..54dee1e04c
+index 00000000000..54dee1e04c2
 --- /dev/null
 +++ b/apps/desktop/src/dictation/whisperTranscription.test.ts
 @@ -0,0 +1,182 @@
@@ -249,39 +249,22 @@ index 0000000000..54dee1e04c
 +});
 diff --git a/apps/desktop/src/dictation/whisperTranscription.ts b/apps/desktop/src/dictation/whisperTranscription.ts
 new file mode 100644
-index 0000000000..44871591d6
+index 00000000000..4860c5dda87
 --- /dev/null
 +++ b/apps/desktop/src/dictation/whisperTranscription.ts
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,326 @@
 +// @effect-diagnostics globalTimers:off -- Request deadlines run outside Effect fibers.
 +// @effect-diagnostics nodeBuiltinImport:off -- This desktop-only helper owns an ssh child process.
 +// @effect-diagnostics globalFetch:off -- The main process posts clips with Node fetch; no Effect runtime here.
 +import * as NodeChildProcess from "node:child_process";
 +
-+/**
-+ * Dictation for the desktop app, done entirely by the desktop (main process).
-+ *
-+ * Why not the T3 server: the server the app talks to is often the official
-+ * build on a remote host (SSH environments, the iPhone app's server), and a
-+ * patched desktop must keep working against it. So the desktop sends each clip
-+ * to a whisper.cpp `whisper-server` itself, either
-+ *
-+ *   - over HTTP (`T3CODE_TRANSCRIBE_URL`, default http://127.0.0.1:8178/inference,
-+ *     e.g. a local whisper-server or a manual `ssh -L 8178:127.0.0.1:8178 host`), or
-+ *   - through `ssh <T3CODE_TRANSCRIBE_SSH_HOST> curl ...` to a whisper-server
-+ *     listening on that host's loopback (`T3CODE_TRANSCRIBE_REMOTE_URL`, same
-+ *     default). No tunnel or port to manage; uses the user's ssh config and keys
-+ *     non-interactively (BatchMode).
-+ *
-+ * The mic button is shown only while the configured backend answers a probe.
-+ * `T3CODE_TRANSCRIBE_URL=off` turns dictation off.
-+ */
++/** Desktop whisper-server transcription (HTTP or ssh curl), not the T3 server, for patched clients on official hosts. */
 +
 +export const DEFAULT_TRANSCRIBE_URL = "http://127.0.0.1:8178/inference";
-+export const TRANSCRIBE_TIMEOUT_MS = 120_000;
-+export const PROBE_TIMEOUT_MS = 8_000;
++const TRANSCRIBE_TIMEOUT_MS = 120_000;
++const PROBE_TIMEOUT_MS = 8_000;
 +/** Same cap as a few minutes of opus; anything bigger is a stuck recorder. */
-+export const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
++const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
 +
 +export type TranscriptionBackend =
 +  | { readonly kind: "http"; readonly url: string }
@@ -333,16 +316,16 @@ index 0000000000..44871591d6
 +  }
 +}
 +
-+export function describeBackend(backend: TranscriptionBackend): string {
++function describeBackend(backend: TranscriptionBackend): string {
 +  return backend.kind === "http" ? backend.url : `${backend.remoteUrl} via ssh ${backend.host}`;
 +}
 +
 +/** whisper-server's root page answers 200; any HTTP answer means it is up. */
-+export function probeUrlFor(inferenceUrl: string): string {
++function probeUrlFor(inferenceUrl: string): string {
 +  return new URL("/", inferenceUrl).toString();
 +}
 +
-+export function extensionFor(mimeType: string): string {
++function extensionFor(mimeType: string): string {
 +  const base = baseMimeType(mimeType);
 +  if (base.endsWith("/ogg")) return "ogg";
 +  if (base.endsWith("/mp4") || base.endsWith("/m4a")) return "m4a";
@@ -352,7 +335,7 @@ index 0000000000..44871591d6
 +}
 +
 +/** `audio/webm;codecs=opus` -> `audio/webm`; whisper-server --convert sniffs the rest. */
-+export function baseMimeType(mimeType: string): string {
++function baseMimeType(mimeType: string): string {
 +  const base = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
 +  return /^[a-z]+\/[a-z0-9.+-]+$/.test(base) ? base : "application/octet-stream";
 +}
@@ -390,11 +373,11 @@ index 0000000000..44871591d6
 +  return `'${value.replace(/'/g, `'\\''`)}'`;
 +}
 +
-+export function sshBaseArgs(host: string): string[] {
++function sshBaseArgs(host: string): string[] {
 +  return ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-T", "--", host];
 +}
 +
-+export function sshProbeArgs(backend: Extract<TranscriptionBackend, { kind: "ssh" }>): string[] {
++function sshProbeArgs(backend: Extract<TranscriptionBackend, { kind: "ssh" }>): string[] {
 +  const remote = [
 +    "curl",
 +    "-s",
@@ -450,7 +433,7 @@ index 0000000000..44871591d6
 +  readonly sshCommand: string;
 +}
 +
-+export function runProcess(
++function runProcess(
 +  command: string,
 +  args: ReadonlyArray<string>,
 +  stdin: Uint8Array | null,
@@ -494,7 +477,7 @@ index 0000000000..44871591d6
 +  });
 +}
 +
-+export const defaultDeps: TranscriptionDeps = {
++const defaultDeps: TranscriptionDeps = {
 +  fetch: (input, init) => globalThis.fetch(input, init),
 +  runProcess,
 +  sshCommand: "ssh",
@@ -597,10 +580,10 @@ index 0000000000..44871591d6
 +  return parseWhisperResponse(null, result.stdout);
 +}
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 9ffc466d5a..b52e557a33 100644
+index 0326af51dba..3c256e42e1b 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-@@ -80,6 +80,7 @@ import {
+@@ -81,6 +81,7 @@ import {
    setSnapShotShortcutSuppressed,
  } from "./methods/snapShot.ts";
  import * as PreviewIpc from "./methods/preview.ts";
@@ -608,7 +591,7 @@ index 9ffc466d5a..b52e557a33 100644
  import * as AppActivationIpc from "./methods/appActivation.ts";
  import * as WebLinksIpc from "./methods/webLinks.ts";
  import {
-@@ -175,6 +176,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+@@ -177,6 +178,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
    yield* ipc.handle(revealWindow);
    yield* ipc.handle(syncHtmlFullscreen);
    yield* ipc.handle(probeRemoteEditors);
@@ -618,7 +601,7 @@ index 9ffc466d5a..b52e557a33 100644
    yield* ipc.handle(setUpdateChannel);
    yield* ipc.handle(downloadUpdate);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index d590591f59..a28477984a 100644
+index c2e053b972a..ab853aa6ec5 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
 @@ -9,6 +9,8 @@ export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
@@ -632,7 +615,7 @@ index d590591f59..a28477984a 100644
  export const REVEAL_WINDOW_CHANNEL = "desktop:reveal-window";
 diff --git a/apps/desktop/src/ipc/methods/dictation.ts b/apps/desktop/src/ipc/methods/dictation.ts
 new file mode 100644
-index 0000000000..8c9bd57005
+index 00000000000..8c9bd57005a
 --- /dev/null
 +++ b/apps/desktop/src/ipc/methods/dictation.ts
 @@ -0,0 +1,65 @@
@@ -702,10 +685,10 @@ index 0000000000..8c9bd57005
 +  }),
 +});
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index ab472baabe..2946a2dbdf 100644
+index 7f21dfbce09..838818a752a 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -275,6 +275,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -280,6 +280,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    openSystemSettings: (pane: string) =>
      ipcRenderer.invoke(IpcChannels.OPEN_SYSTEM_SETTINGS_CHANNEL, pane),
    probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),
@@ -717,10 +700,10 @@ index ab472baabe..2946a2dbdf 100644
    onMenuAction: (listener) => {
      const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index fe56792afa..9ae9ea3fef 100644
+index 1f5eb93ed99..2af2f0f2e52 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -227,6 +227,8 @@ import {
+@@ -238,6 +238,8 @@ import {
  } from "./ComposerAttachmentStrip";
  import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
  import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
@@ -729,7 +712,7 @@ index fe56792afa..9ae9ea3fef 100644
  import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
  import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
  import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-@@ -1130,12 +1132,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1185,12 +1187,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
    const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
    const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
@@ -746,7 +729,7 @@ index fe56792afa..9ae9ea3fef 100644
      !hasMultilinePrompt &&
      pendingUserInputs.length === 0;
  
-@@ -2888,6 +2894,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -3026,6 +3032,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
      );
    };
    const insertComposerTextStable = useStableCallback(insertComposerText);
@@ -758,7 +741,7 @@ index fe56792afa..9ae9ea3fef 100644
  
    const insertAttachmentReferences = (
      references: ReadonlyArray<ComposerContextReference>,
-@@ -4095,6 +4106,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4381,6 +4392,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
@@ -773,7 +756,7 @@ index fe56792afa..9ae9ea3fef 100644
                      key={`${environmentId}:${activeThreadId ?? "new"}`}
 diff --git a/apps/web/src/components/chat/DictationButton.tsx b/apps/web/src/components/chat/DictationButton.tsx
 new file mode 100644
-index 0000000000..5dfd63e08c
+index 00000000000..5dfd63e08ce
 --- /dev/null
 +++ b/apps/web/src/components/chat/DictationButton.tsx
 @@ -0,0 +1,130 @@
@@ -909,7 +892,7 @@ index 0000000000..5dfd63e08c
 +}
 diff --git a/apps/web/src/components/chat/dictationAvailability.test.ts b/apps/web/src/components/chat/dictationAvailability.test.ts
 new file mode 100644
-index 0000000000..e54fd2f2b2
+index 00000000000..e54fd2f2b27
 --- /dev/null
 +++ b/apps/web/src/components/chat/dictationAvailability.test.ts
 @@ -0,0 +1,126 @@
@@ -1041,7 +1024,7 @@ index 0000000000..e54fd2f2b2
 +});
 diff --git a/apps/web/src/components/chat/dictationAvailability.ts b/apps/web/src/components/chat/dictationAvailability.ts
 new file mode 100644
-index 0000000000..9fc2b78168
+index 00000000000..9fc2b781688
 --- /dev/null
 +++ b/apps/web/src/components/chat/dictationAvailability.ts
 @@ -0,0 +1,126 @@
@@ -1173,7 +1156,7 @@ index 0000000000..9fc2b78168
 +}
 diff --git a/apps/web/src/components/chat/dictationSession.test.ts b/apps/web/src/components/chat/dictationSession.test.ts
 new file mode 100644
-index 0000000000..4a4fd25673
+index 00000000000..4a4fd256736
 --- /dev/null
 +++ b/apps/web/src/components/chat/dictationSession.test.ts
 @@ -0,0 +1,237 @@
@@ -1416,21 +1399,17 @@ index 0000000000..4a4fd25673
 +});
 diff --git a/apps/web/src/components/chat/dictationSession.ts b/apps/web/src/components/chat/dictationSession.ts
 new file mode 100644
-index 0000000000..3449f18f6e
+index 00000000000..1751b779c2d
 --- /dev/null
 +++ b/apps/web/src/components/chat/dictationSession.ts
-@@ -0,0 +1,374 @@
+@@ -0,0 +1,375 @@
++import { msg } from "gt-react";
 +import { useSyncExternalStore } from "react";
 +
++import { m } from "../../i18n/messages";
 +import { toastManager } from "../ui/toast";
 +
-+/**
-+ * One microphone, one dictation session. The recorder lives here rather than
-+ * in the button so that layout changes (the composer resting on a timeline
-+ * scroll, a thread switch) can never stop or discard a recording. A session
-+ * ends only on an explicit stop, Escape (discard), the length cap, or the
-+ * microphone track ending.
-+ */
++/** One global mic session so layout changes never stop recording. */
 +
 +export type DictationPhase = "idle" | "starting" | "recording" | "transcribing";
 +
@@ -1494,7 +1473,7 @@ index 0000000000..3449f18f6e
 +/** Long enough for a long prompt, short enough that one clip stays one frame. */
 +export const MAX_RECORDING_MS = 5 * 60_000;
 +/** Shorter than this is a misclick, not speech. */
-+export const MIN_RECORDING_MS = 400;
++const MIN_RECORDING_MS = 400;
 +
 +const IDLE: DictationSnapshot = { phase: "idle", targetKey: null, startedAt: 0 };
 +
@@ -1548,10 +1527,14 @@ index 0000000000..3449f18f6e
 +    void deps.copyToClipboard(text).then((copied) => {
 +      deps.notify({
 +        type: "info",
-+        title: "Dictation saved",
++        title: m(msg("Dictation saved")),
 +        description: copied
-+          ? "Copied to the clipboard; it will also be inserted when you return to that composer."
-+          : "It will be inserted when you return to that composer.",
++          ? m(
++              msg(
++                "Copied to the clipboard; it will also be inserted when you return to that composer.",
++              ),
++            )
++          : m(msg("It will be inserted when you return to that composer.")),
 +      });
 +    });
 +  }
@@ -1577,16 +1560,20 @@ index 0000000000..3449f18f6e
 +      const audioBase64 = await deps.blobToBase64(blob);
 +      const result = await transcribe({ audioBase64, mimeType });
 +      if (!result.ok) {
-+        deps.notify({ type: "error", title: "Dictation failed", description: result.message });
++        deps.notify({
++          type: "error",
++          title: m(msg("Dictation failed")),
++          description: result.message,
++        });
 +      } else if (result.text) {
 +        deliver(targetKey, result.text);
 +      } else {
-+        deps.notify({ type: "info", title: "No speech detected" });
++        deps.notify({ type: "info", title: m(msg("No speech detected")) });
 +      }
 +    } catch (cause) {
 +      deps.notify({
 +        type: "error",
-+        title: "Dictation failed",
++        title: m(msg("Dictation failed")),
 +        description: cause instanceof Error ? cause.message : String(cause),
 +      });
 +    } finally {
@@ -1613,8 +1600,8 @@ index 0000000000..3449f18f6e
 +    if (!mimeType) {
 +      deps.notify({
 +        type: "error",
-+        title: "Dictation unavailable",
-+        description: "This window cannot record audio.",
++        title: m(msg("Dictation unavailable")),
++        description: m(msg("This window cannot record audio.")),
 +      });
 +      return;
 +    }
@@ -1626,13 +1613,13 @@ index 0000000000..3449f18f6e
 +      set(IDLE);
 +      deps.notify({
 +        type: "error",
-+        title: "Microphone unavailable",
++        title: m(msg("Microphone unavailable")),
 +        description:
 +          typeof cause === "object" &&
 +          cause !== null &&
 +          (cause as { name?: unknown }).name === "NotAllowedError"
-+            ? "Microphone access was denied."
-+            : "No microphone could be opened.",
++            ? m(msg("Microphone access was denied."))
++            : m(msg("No microphone could be opened.")),
 +      });
 +      return;
 +    }
@@ -1645,8 +1632,8 @@ index 0000000000..3449f18f6e
 +      set(IDLE);
 +      deps.notify({
 +        type: "error",
-+        title: "Dictation unavailable",
-+        description: cause instanceof Error ? cause.message : "Could not start recording.",
++        title: m(msg("Dictation unavailable")),
++        description: cause instanceof Error ? cause.message : m(msg("Could not start recording.")),
 +      });
 +      return;
 +    }
@@ -1680,10 +1667,7 @@ index 0000000000..3449f18f6e
 +    set({ phase: "recording", targetKey, startedAt });
 +  }
 +
-+  /**
-+   * Registers the mounted composer for a target. Text held for that target is
-+   * delivered right away. Returns the unregister function.
-+   */
++  /** Registers the mounted composer; held text is delivered immediately. */
 +  function registerDeliverer(targetKey: string, deliverer: DictationDeliverer): () => void {
 +    const stack = deliverers.get(targetKey) ?? [];
 +    stack.push(deliverer);
@@ -1795,10 +1779,10 @@ index 0000000000..3449f18f6e
 +  return useDictationSession().phase !== "idle";
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index adbb28bbf1..80534f9004 100644
+index ed91db385fb..eba31638c5d 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
-@@ -1109,6 +1109,17 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
+@@ -1123,6 +1123,17 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
  export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
  export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
  
@@ -1816,7 +1800,7 @@ index adbb28bbf1..80534f9004 100644
  export interface DesktopBridge {
    getAppBranding: () => DesktopAppBranding | null;
    getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
-@@ -1213,6 +1224,17 @@ export interface DesktopBridge {
+@@ -1228,6 +1239,17 @@ export interface DesktopBridge {
    openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
    checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
    probeRemoteEditors: () => Promise<readonly EditorId[]>;

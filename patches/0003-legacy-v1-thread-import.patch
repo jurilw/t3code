@@ -1,4 +1,4 @@
-From c79c654c236b2862c2d7f6956f14cc702e8afab1 Mon Sep 17 00:00:00 2001
+From e816c6dfd114b61def519e1a4c01a7ca4553a300 Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Sun, 25 Oct 2026 13:41:17 +0000
 Subject: [PATCH 3/3] fix(persistence): import V1 threads created after the V2
@@ -35,14 +35,14 @@ imported, 14_Orchestrator merged into the existing V2 project.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../src/persistence/initializeV2Database.ts   |  29 ++
- .../src/persistence/legacyV1Resync.test.ts    | 178 +++++++++++
+ .../src/persistence/legacyV1Resync.test.ts    | 181 +++++++++++
  apps/server/src/persistence/legacyV1Resync.ts | 284 ++++++++++++++++++
- 3 files changed, 491 insertions(+)
+ 3 files changed, 494 insertions(+)
  create mode 100644 apps/server/src/persistence/legacyV1Resync.test.ts
  create mode 100644 apps/server/src/persistence/legacyV1Resync.ts
 
 diff --git a/apps/server/src/persistence/initializeV2Database.ts b/apps/server/src/persistence/initializeV2Database.ts
-index 1a9f4bac55..06dbc11f49 100644
+index 1a9f4bac555..06dbc11f496 100644
 --- a/apps/server/src/persistence/initializeV2Database.ts
 +++ b/apps/server/src/persistence/initializeV2Database.ts
 @@ -5,6 +5,8 @@ import * as FileSystem from "effect/FileSystem";
@@ -102,16 +102,17 @@ index 1a9f4bac55..06dbc11f49 100644
  });
 diff --git a/apps/server/src/persistence/legacyV1Resync.test.ts b/apps/server/src/persistence/legacyV1Resync.test.ts
 new file mode 100644
-index 0000000000..92b871aa66
+index 00000000000..686c748618a
 --- /dev/null
 +++ b/apps/server/src/persistence/legacyV1Resync.test.ts
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,181 @@
 +// @effect-diagnostics nodeBuiltinImport:off
 +import * as NodeFS from "node:fs";
 +import * as NodeOS from "node:os";
 +import * as NodePath from "node:path";
 +import * as NodeSqlite from "node:sqlite";
 +
++import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { assert, it } from "@effect/vitest";
 +import { ThreadId } from "@t3tools/contracts";
@@ -266,7 +267,9 @@ index 0000000000..92b871aa66
 +    }
 +  }).pipe(
 +    Effect.provide(
-+      ServerConfig.layerTest(directory, directory).pipe(Layer.provideMerge(NodeServices.layer)),
++      ServerConfig.layerTest(directory, directory).pipe(
++        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
++      ),
 +    ),
 +    Effect.ensuring(Effect.sync(() => NodeFS.rmSync(directory, { recursive: true, force: true }))),
 +  );
@@ -286,7 +289,7 @@ index 0000000000..92b871aa66
 +});
 diff --git a/apps/server/src/persistence/legacyV1Resync.ts b/apps/server/src/persistence/legacyV1Resync.ts
 new file mode 100644
-index 0000000000..537c5a4d2f
+index 00000000000..537c5a4d2fe
 --- /dev/null
 +++ b/apps/server/src/persistence/legacyV1Resync.ts
 @@ -0,0 +1,284 @@
