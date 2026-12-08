@@ -1,4 +1,4 @@
-From e816c6dfd114b61def519e1a4c01a7ca4553a300 Mon Sep 17 00:00:00 2001
+From e81ffbaf895a409ab2b192d43b3dbcbd99d7f508 Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Sun, 25 Oct 2026 13:41:17 +0000
 Subject: [PATCH 3/3] fix(persistence): import V1 threads created after the V2
@@ -42,7 +42,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 apps/server/src/persistence/legacyV1Resync.ts
 
 diff --git a/apps/server/src/persistence/initializeV2Database.ts b/apps/server/src/persistence/initializeV2Database.ts
-index 1a9f4bac555..06dbc11f496 100644
+index 1a9f4bac55..06dbc11f49 100644
 --- a/apps/server/src/persistence/initializeV2Database.ts
 +++ b/apps/server/src/persistence/initializeV2Database.ts
 @@ -5,6 +5,8 @@ import * as FileSystem from "effect/FileSystem";
@@ -102,7 +102,7 @@ index 1a9f4bac555..06dbc11f496 100644
  });
 diff --git a/apps/server/src/persistence/legacyV1Resync.test.ts b/apps/server/src/persistence/legacyV1Resync.test.ts
 new file mode 100644
-index 00000000000..686c748618a
+index 0000000000..686c748618
 --- /dev/null
 +++ b/apps/server/src/persistence/legacyV1Resync.test.ts
 @@ -0,0 +1,181 @@
@@ -289,7 +289,7 @@ index 00000000000..686c748618a
 +});
 diff --git a/apps/server/src/persistence/legacyV1Resync.ts b/apps/server/src/persistence/legacyV1Resync.ts
 new file mode 100644
-index 00000000000..537c5a4d2fe
+index 0000000000..537c5a4d2f
 --- /dev/null
 +++ b/apps/server/src/persistence/legacyV1Resync.ts
 @@ -0,0 +1,284 @@

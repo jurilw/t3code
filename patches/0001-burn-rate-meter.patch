@@ -1,4 +1,4 @@
-From b79f990612b76e2ceb802fb03c9eeab0c9c6347f Mon Sep 17 00:00:00 2001
+From ed968cb5e27acdba1e335a62e69255387b90e7ed Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Fri, 20 Nov 2026 12:50:48 +0000
 Subject: [PATCH 1/3] feat(composer): usage burn-rate meter
@@ -25,7 +25,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 diff --git a/apps/web/src/components/chat/BurnRateMeter.logic.test.ts b/apps/web/src/components/chat/BurnRateMeter.logic.test.ts
 new file mode 100644
-index 00000000000..b44519ca647
+index 0000000000..b44519ca64
 --- /dev/null
 +++ b/apps/web/src/components/chat/BurnRateMeter.logic.test.ts
 @@ -0,0 +1,208 @@
@@ -239,7 +239,7 @@ index 00000000000..b44519ca647
 +});
 diff --git a/apps/web/src/components/chat/BurnRateMeter.logic.ts b/apps/web/src/components/chat/BurnRateMeter.logic.ts
 new file mode 100644
-index 00000000000..cf1fcd52d29
+index 0000000000..cf1fcd52d2
 --- /dev/null
 +++ b/apps/web/src/components/chat/BurnRateMeter.logic.ts
 @@ -0,0 +1,242 @@
@@ -487,7 +487,7 @@ index 00000000000..cf1fcd52d29
 +}
 diff --git a/apps/web/src/components/chat/BurnRateMeter.tsx b/apps/web/src/components/chat/BurnRateMeter.tsx
 new file mode 100644
-index 00000000000..2de230bb3b6
+index 0000000000..2de230bb3b
 --- /dev/null
 +++ b/apps/web/src/components/chat/BurnRateMeter.tsx
 @@ -0,0 +1,228 @@
@@ -720,10 +720,10 @@ index 00000000000..2de230bb3b6
 +  );
 +}
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index f2039d0cf05..1f5eb93ed99 100644
+index 99b5a69d1b..9acfda9d65 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -4386,6 +4386,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4639,6 +4639,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                      key={`${environmentId}:${activeThreadId ?? "new"}`}
                      compact={isComposerPrimaryActionsCompact}
                      canOperateThread={canOperateThread}
@@ -732,7 +732,7 @@ index f2039d0cf05..1f5eb93ed99 100644
                      isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                      canInterrupt={canInterrupt}
 diff --git a/apps/web/src/components/chat/ComposerFooterControls.tsx b/apps/web/src/components/chat/ComposerFooterControls.tsx
-index 26d5e970df6..65a8d1e66c2 100644
+index 26d5e970df..65a8d1e66c 100644
 --- a/apps/web/src/components/chat/ComposerFooterControls.tsx
 +++ b/apps/web/src/components/chat/ComposerFooterControls.tsx
 @@ -1,4 +1,9 @@
