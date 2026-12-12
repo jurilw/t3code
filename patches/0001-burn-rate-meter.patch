@@ -1,4 +1,4 @@
-From ed968cb5e27acdba1e335a62e69255387b90e7ed Mon Sep 17 00:00:00 2001
+From 8eb593a10a79e038b2b5fc4278f154046e10c4f9 Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
 Date: Fri, 20 Nov 2026 12:50:48 +0000
 Subject: [PATCH 1/3] feat(composer): usage burn-rate meter
@@ -13,16 +13,56 @@ get no button.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
+ apps/desktop/package.json                     |   1 +
+ apps/server/package.json                      |   1 +
+ apps/web/package.json                         |   1 +
  .../chat/BurnRateMeter.logic.test.ts          | 208 +++++++++++++++
  .../components/chat/BurnRateMeter.logic.ts    | 242 ++++++++++++++++++
  .../web/src/components/chat/BurnRateMeter.tsx | 228 +++++++++++++++++
  apps/web/src/components/chat/ChatComposer.tsx |   1 +
  .../chat/ComposerFooterControls.tsx           |  13 +-
- 5 files changed, 691 insertions(+), 1 deletion(-)
+ packages/contracts/package.json               |   1 +
+ 9 files changed, 695 insertions(+), 1 deletion(-)
  create mode 100644 apps/web/src/components/chat/BurnRateMeter.logic.test.ts
  create mode 100644 apps/web/src/components/chat/BurnRateMeter.logic.ts
  create mode 100644 apps/web/src/components/chat/BurnRateMeter.tsx
 
+diff --git a/apps/desktop/package.json b/apps/desktop/package.json
+index 1d86ba198b..b8e0bcef6b 100644
+--- a/apps/desktop/package.json
++++ b/apps/desktop/package.json
+@@ -7,6 +7,7 @@
+   "scripts": {
+     "ensure:electron": "node scripts/ensure-electron-runtime.mjs",
+     "start": "node scripts/start-electron.mjs",
++    "typecheck": "effect-tsgo tsrs --noEmit",
+     "test": "vp test run --passWithNoTests",
+     "i18n:generate": "gt generate"
+   },
+diff --git a/apps/server/package.json b/apps/server/package.json
+index 5712894f2d..8f0df3f49f 100644
+--- a/apps/server/package.json
++++ b/apps/server/package.json
+@@ -20,6 +20,7 @@
+     "build:bundle": "vp pack",
+     "build:exe": "node scripts/cli.ts build-exe",
+     "start": "node dist/bin.mjs",
++    "typecheck": "effect-tsgo tsrs --noEmit",
+     "speech:catalog:sync": "node scripts/sync-speech-catalog.ts",
+     "speech:catalog:check": "node scripts/sync-speech-catalog.ts --check",
+     "test": "vp test run",
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 440573773c..3c244785a1 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -10,6 +10,7 @@
+     "build": "vp build",
+     "i18n:generate": "gt generate",
+     "preview": "vp preview",
++    "typecheck": "effect-tsgo tsrs --noEmit",
+     "test": "vp test run --passWithNoTests --project unit --project browser",
+     "i18n:translate": "gt translate"
+   },
 diff --git a/apps/web/src/components/chat/BurnRateMeter.logic.test.ts b/apps/web/src/components/chat/BurnRateMeter.logic.test.ts
 new file mode 100644
 index 0000000000..b44519ca64
@@ -720,10 +760,10 @@ index 0000000000..2de230bb3b
 +  );
 +}
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b..9acfda9d65 100644
+index 40a4e2526c..5c1b997e2b 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -4639,6 +4639,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4923,6 +4923,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                      key={`${environmentId}:${activeThreadId ?? "new"}`}
                      compact={isComposerPrimaryActionsCompact}
                      canOperateThread={canOperateThread}
@@ -732,7 +772,7 @@ index 99b5a69d1b..9acfda9d65 100644
                      isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                      canInterrupt={canInterrupt}
 diff --git a/apps/web/src/components/chat/ComposerFooterControls.tsx b/apps/web/src/components/chat/ComposerFooterControls.tsx
-index 26d5e970df..65a8d1e66c 100644
+index 5aa9abeac3..cb76f2c830 100644
 --- a/apps/web/src/components/chat/ComposerFooterControls.tsx
 +++ b/apps/web/src/components/chat/ComposerFooterControls.tsx
 @@ -1,4 +1,9 @@
@@ -763,7 +803,7 @@ index 26d5e970df..65a8d1e66c 100644
    isPreparingWorktree: boolean;
    pendingAction: {
      questionIndex: number;
-@@ -229,6 +237,9 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
+@@ -230,6 +238,9 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
  }) {
    return (
      <>
@@ -773,6 +813,18 @@ index 26d5e970df..65a8d1e66c 100644
        <ComposerPrimaryActions
          compact={props.compact}
          canOperateThread={props.canOperateThread}
+diff --git a/packages/contracts/package.json b/packages/contracts/package.json
+index 41b7d50968..6d48712b59 100644
+--- a/packages/contracts/package.json
++++ b/packages/contracts/package.json
+@@ -21,6 +21,7 @@
+     }
+   },
+   "scripts": {
++    "typecheck": "effect-tsgo tsrs --noEmit",
+     "test": "vp test run --config ../../vite.config.ts --dir ."
+   },
+   "dependencies": {
 -- 
 2.43.0
 

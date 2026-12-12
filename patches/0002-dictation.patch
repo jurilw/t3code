@@ -1,6 +1,6 @@
-From 667d6fa7f0933f1dc496233e5f784bba2cf21f0c Mon Sep 17 00:00:00 2001
+From 3fb291abe82261bc0c95e5622e88ca898690c903 Mon Sep 17 00:00:00 2001
 From: jurilw <washington.juri@gmail.com>
-Date: Wed, 25 Nov 2026 12:48:13 +0000
+Date: Sat, 12 Dec 2026 12:48:22 +0000
 Subject: [PATCH 2/3] feat(composer): local dictation through the desktop app
 
 A mic button in the composer records a prompt and inserts the transcript
@@ -580,10 +580,10 @@ index 0000000000..4860c5dda8
 +  return parseWhisperResponse(null, result.stdout);
 +}
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 5f663aa8cc..39578fc2ad 100644
+index b702470851..05ca9c0509 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-@@ -82,6 +82,7 @@ import {
+@@ -87,6 +87,7 @@ import {
    setSnapShotShortcutSuppressed,
  } from "./methods/snapShot.ts";
  import * as PreviewIpc from "./methods/preview.ts";
@@ -591,8 +591,8 @@ index 5f663aa8cc..39578fc2ad 100644
  import * as AppActivationIpc from "./methods/appActivation.ts";
  import * as WebLinksIpc from "./methods/webLinks.ts";
  import {
-@@ -179,6 +180,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
-   yield* ipc.handle(revealWindow);
+@@ -189,6 +190,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+   yield* ipc.handle(revealThreadPopout);
    yield* ipc.handle(syncHtmlFullscreen);
    yield* ipc.handle(probeRemoteEditors);
 +  yield* ipc.handle(getDictationStatus);
@@ -601,7 +601,7 @@ index 5f663aa8cc..39578fc2ad 100644
    yield* ipc.handle(setUpdateChannel);
    yield* ipc.handle(downloadUpdate);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index 2b72d1a80f..088460705b 100644
+index a6834c1861..d209d29ad1 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
 @@ -10,6 +10,8 @@ export const READ_MEDIA_CHANNEL = "desktop:read-media";
@@ -685,10 +685,10 @@ index 0000000000..8c9bd57005
 +  }),
 +});
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index 6e15870381..6e5a315e0d 100644
+index 672644af4b..b9c1b6d1fc 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -290,6 +290,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -298,6 +298,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    openSystemSettings: (pane: string) =>
      ipcRenderer.invoke(IpcChannels.OPEN_SYSTEM_SETTINGS_CHANNEL, pane),
    probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),
@@ -696,14 +696,14 @@ index 6e15870381..6e5a315e0d 100644
 +    ipcRenderer.invoke(IpcChannels.GET_DICTATION_STATUS_CHANNEL, force === true),
 +  transcribeDictation: (request: { audioBase64: string; mimeType: string; language?: string }) =>
 +    ipcRenderer.invoke(IpcChannels.TRANSCRIBE_DICTATION_CHANNEL, request),
-   pasteAsText: () => ipcRenderer.invoke(IpcChannels.PASTE_AS_TEXT_CHANNEL, undefined),
+   pasteAsText: (threadPopoutName) =>
+     ipcRenderer.invoke(IpcChannels.PASTE_AS_TEXT_CHANNEL, threadPopoutName),
    onMenuAction: (listener) => {
-     const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 9acfda9d65..e219deb589 100644
+index 5c1b997e2b..3429470552 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -244,6 +244,8 @@ import {
+@@ -262,6 +262,8 @@ import {
  } from "./ComposerAttachmentStrip";
  import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
  import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
@@ -712,7 +712,7 @@ index 9acfda9d65..e219deb589 100644
  import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
  import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
  import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
-@@ -1220,12 +1222,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1319,12 +1321,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
    const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
    const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
@@ -729,7 +729,7 @@ index 9acfda9d65..e219deb589 100644
      !hasMultilinePrompt &&
      pendingUserInputs.length === 0;
  
-@@ -3119,6 +3125,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -3369,6 +3375,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
      );
    };
    const insertComposerTextStable = useStableCallback(insertComposerText);
@@ -741,7 +741,7 @@ index 9acfda9d65..e219deb589 100644
  
    const insertAttachmentReferences = (
      references: ReadonlyArray<ComposerContextReference>,
-@@ -4634,6 +4645,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4918,6 +4929,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
@@ -1779,7 +1779,7 @@ index 0000000000..1751b779c2
 +  return useDictationSession().phase !== "idle";
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index ea99e7f1d0..1b13a08c62 100644
+index 8a612b69f7..62cb1d7ad2 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
 @@ -1123,6 +1123,17 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
@@ -1798,9 +1798,9 @@ index ea99e7f1d0..1b13a08c62 100644
 +  | { readonly ok: false; readonly message: string };
 +
  export interface DesktopBridge {
-   getAppBranding: () => DesktopAppBranding | null;
-   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
-@@ -1230,6 +1241,17 @@ export interface DesktopBridge {
+   isCustomFrontend?: () => boolean;
+   restoreBundledFrontend?: () => Promise<void>;
+@@ -1244,6 +1255,17 @@ export interface DesktopBridge {
    openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
    checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
    probeRemoteEditors: () => Promise<readonly EditorId[]>;
@@ -1815,9 +1815,9 @@ index ea99e7f1d0..1b13a08c62 100644
 +    readonly mimeType: string;
 +    readonly language?: string;
 +  }) => Promise<DesktopDictationOutcome>;
-   pasteAsText: () => Promise<void>;
-   onMenuAction: (listener: (action: string) => void) => () => void;
-   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
+   /**
+    * Pastes the clipboard in the focused page of the main window, or of the thread pop-out
+    * `threadPopoutName`. Does nothing when another window has the keyboard by then.
 -- 
 2.43.0
 
